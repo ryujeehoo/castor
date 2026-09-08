@@ -1,0 +1,17 @@
+{
+  "name": "gemini-scroll-lock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "제미나이가 답변을 생성하는 동안 강제로 맨 아래로 스크롤되는 것을 막는 크롬 확장 프로그램",
+  "type": "module",
+  "scripts": {
+    "test": "xvfb-run -a node test/e2e.mjs",
+    "test:headful": "node test/e2e.mjs",
+    "serve": "node test/serve.mjs",
+    "icons": "node tools/make-icons.mjs",
+    "zip": "cd extension && zip -r ../gemini-scroll-lock.zip . -x '.*'"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
