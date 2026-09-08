@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Mock Gemini — 강제 자동 스크롤 재현</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background: #131316;
+        color: #e9e9ec;
+        font: 400 15px/1.6 -apple-system, "Segoe UI", Roboto, "Malgun Gothic", sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        padding: 10px 20px;
+        border-bottom: 1px solid #2a2a30;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 13px;
+        color: #a0a0a8;
+        flex: none;
+      }
+      header strong { color: #e9e9ec; font-weight: 600; }
+      #scroller { flex: 1; overflow-y: auto; padding: 24px 0 40px; }
+      .inner { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+      .msg { margin: 0 0 26px; }
+      .who { font-size: 12px; color: #8b8b95; margin-bottom: 6px; }
+      .user .bubble {
+        background: #26262c; border-radius: 16px; padding: 12px 16px; display: inline-block;
+      }
+      .model .bubble { white-space: pre-wrap; }
+      .cursor { display: inline-block; width: 8px; height: 16px; background: #7c6cf0; vertical-align: -2px; }
+      footer {
+        flex: none; border-top: 1px solid #2a2a30; padding: 14px 20px 20px; background: #131316;
+      }
+      .composer { max-width: 720px; margin: 0 auto; display: flex; gap: 10px; }
+      textarea {
+        flex: 1; resize: none; height: 46px; padding: 12px 14px; border-radius: 22px;
+        border: 1px solid #33333c; background: #1c1c21; color: inherit; font: inherit;
+      }
+      button {
+        border: 0; border-radius: 22px; padding: 0 20px; cursor: pointer;
+        background: linear-gradient(135deg, #4f6bed, #8b5cf6); color: #fff; font: inherit; font-weight: 600;
+      }
+      #state { margin-left: auto; font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Mock Gemini</strong>
+      <span>스트리밍 중 매 프레임 강제로 맨 아래로 스크롤합니다</span>
+      <span id="state">idle</span>
+    </header>
+
+    <div id="scroller">
+      <div class="inner" id="messages"></div>
+      <div id="sentinel"></div>
+    </div>
+
+    <footer>
+      <div class="composer">
+        <textarea id="input" placeholder="메시지를 입력하세요"></textarea>
+        <button id="send" aria-label="Send message">보내기</button>
+      </div>
+    </footer>
+
+    <script>
+      const scroller = document.getElementById('scroller');
+      const messages = document.getElementById('messages');
+      const sentinel = document.getElementById('sentinel');
+      const stateEl = document.getElementById('state');
+      const input = document.getElementById('input');
+
+      const LOREM = (
+        '이 문단은 스트리밍을 흉내내기 위한 더미 텍스트입니다. 실제 제미나이처럼 토큰이 ' +
+        '조금씩 추가되면서 컨테이너 높이가 계속 늘어나고, 그때마다 페이지가 스크롤을 ' +
+        '맨 아래로 강제로 이동시킵니다. 사용자가 위로 올려 이전 답변을 읽으려 해도 계속 ' +
+        '끌려 내려가는 상황을 재현하는 것이 목적입니다. '
+      ).split(' ');
+
+      let streaming = false;
+      let rafId = 0;
+
+      function addMessage(role, textContent) {
+        const el = document.createElement('div');
+        el.className = `msg ${role}`;
+        el.innerHTML = `<div class="who">${role === 'user' ? '나' : 'Gemini'}</div>`;
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        bubble.textContent = textContent || '';
+        el.appendChild(bubble);
+        messages.appendChild(el);
+        return bubble;
+      }
+
+      /**
+       * 여기가 문제의 동작. 실제 챗 UI가 쓰는 네 가지 경로를 전부 동원한다.
+       * 확장이 이 네 가지를 모두 막아야 한다.
+       */
+      function stickToBottom() {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.scrollTo({ top: scroller.scrollHeight });
+        sentinel.scrollIntoView({ block: 'end' });
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      }
+
+      function seed(turns = 4) {
+        for (let i = 0; i < turns; i++) {
+          addMessage('user', `${i + 1}번째 질문입니다. 조금 길게 설명해 주세요.`);
+          addMessage('model', LOREM.concat(LOREM).join(' '));
+        }
+        stickToBottom();
+      }
+
+      function stream({ words = 400, intervalMs = 25 } = {}) {
+        if (streaming) return;
+        streaming = true;
+        stateEl.textContent = 'streaming';
+
+        const bubble = addMessage('model', '');
+        const cursor = document.createElement('span');
+        cursor.className = 'cursor';
+        bubble.appendChild(cursor);
+
+        let i = 0;
+        const tick = setInterval(() => {
+          if (i >= words) {
+            clearInterval(tick);
+            cancelAnimationFrame(rafId);
+            cursor.remove();
+            streaming = false;
+            stateEl.textContent = 'done';
+            return;
+          }
+          cursor.before(document.createTextNode(LOREM[i % LOREM.length] + ' '));
+          i++;
+        }, intervalMs);
+
+        // 매 프레임 바닥 고정 — 가장 공격적인 형태
+        const pump = () => {
+          if (!streaming) return;
+          stickToBottom();
+          rafId = requestAnimationFrame(pump);
+        };
+        rafId = requestAnimationFrame(pump);
+      }
+
+      function submit() {
+        const value = input.value.trim() || '새 질문입니다.';
+        addMessage('user', value);
+        input.value = '';
+        stream();
+      }
+
+      document.getElementById('send').addEventListener('click', submit);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          submit();
+        }
+      });
+
+      // 자동화 테스트용 훅
+      window.__mock = {
+        scroller,
+        stream,
+        seed,
+        stickToBottom,
+        isStreaming: () => streaming,
+        distanceFromBottom: () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop,
+      };
+
+      seed(Number(new URLSearchParams(location.search).get('turns') || 4));
+      if (new URLSearchParams(location.search).get('autostream') === '1') stream();
+    </script>
+  </body>
+</html>

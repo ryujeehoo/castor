@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gemini Scroll Lock</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <div class="mark" aria-hidden="true"></div>
+      <div class="titles">
+        <h1>Gemini Scroll Lock</h1>
+        <p id="status">불러오는 중…</p>
+      </div>
+      <label class="switch" title="확장 켜기/끄기">
+        <input type="checkbox" id="enabled" />
+        <span class="track"><span class="thumb"></span></span>
+      </label>
+    </header>
+
+    <section>
+      <div class="row range">
+        <label for="bottomThreshold">
+          바닥 인식 여유
+          <small>값이 작을수록 조금만 올려도 고정됩니다.</small>
+        </label>
+        <div class="range-line">
+          <input type="range" id="bottomThreshold" min="20" max="400" step="10" />
+          <output id="bottomThresholdOut">80px</output>
+        </div>
+      </div>
+
+      <div class="row range">
+        <label for="gestureWindowMs">
+          입력 인식 시간
+          <small>이 시간 안의 스크롤은 내가 한 것으로 봅니다.</small>
+        </label>
+        <div class="range-line">
+          <input type="range" id="gestureWindowMs" min="200" max="1200" step="50" />
+          <output id="gestureWindowMsOut">500ms</output>
+        </div>
+      </div>
+
+      <label class="row check">
+        <input type="checkbox" id="releaseOnSubmit" />
+        <span>새 질문을 보내면 고정 해제</span>
+      </label>
+
+      <label class="row check">
+        <input type="checkbox" id="showIndicator" />
+        <span>우측 하단 인디케이터 표시</span>
+      </label>
+
+      <label class="row check">
+        <input type="checkbox" id="preventFocusScroll" />
+        <span>고정 중 포커스 이동으로 인한 스크롤 막기</span>
+      </label>
+
+      <label class="row check">
+        <input type="checkbox" id="hotkey" />
+        <span><kbd>Alt</kbd>+<kbd>L</kbd> 수동 고정 토글</span>
+      </label>
+
+      <label class="row check">
+        <input type="checkbox" id="debug" />
+        <span>콘솔 디버그 로그</span>
+      </label>
+    </section>
+
+    <footer>
+      <button type="button" id="reset">기본값으로</button>
+      <span class="tip">즉시 적용 · 새로고침 불필요</span>
+    </footer>
+
+    <script src="../common/defaults.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
