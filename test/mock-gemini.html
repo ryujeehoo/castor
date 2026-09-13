@@ -27,6 +27,19 @@
         flex: none;
       }
       header strong { color: #e9e9ec; font-weight: 600; }
+      .body-row { flex: 1; display: flex; min-height: 0; }
+      /* 제미나이의 대화 목록 사이드바를 흉내낸다. 길고 스크롤되지만 좁다.
+         확장이 이것을 대화 로그로 착각해 잠그면 안 된다. */
+      #sidebar {
+        width: 280px; flex: none; overflow-y: auto;
+        border-right: 1px solid #2a2a30; padding: 12px 0;
+      }
+      #sidebar div {
+        padding: 9px 16px; font-size: 13px; color: #a0a0a8;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      #sidebar div:hover { background: #1c1c21; }
+      .main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
       #scroller { flex: 1; overflow-y: auto; padding: 24px 0 40px; }
       .inner { max-width: 720px; margin: 0 auto; padding: 0 20px; }
       .msg { margin: 0 0 26px; }
@@ -58,17 +71,22 @@
       <span id="state">idle</span>
     </header>
 
-    <div id="scroller">
-      <div class="inner" id="messages"></div>
-      <div id="sentinel"></div>
-    </div>
+    <div class="body-row">
+      <div id="sidebar"></div>
+      <div class="main-col">
+        <div id="scroller">
+          <div class="inner" id="messages"></div>
+          <div id="sentinel"></div>
+        </div>
 
-    <footer>
-      <div class="composer">
-        <textarea id="input" placeholder="메시지를 입력하세요"></textarea>
-        <button id="send" aria-label="Send message">보내기</button>
+        <footer>
+          <div class="composer">
+            <textarea id="input" placeholder="메시지를 입력하세요"></textarea>
+            <button id="send" aria-label="Send message">보내기</button>
+          </div>
+        </footer>
       </div>
-    </footer>
+    </div>
 
     <script>
       const scroller = document.getElementById('scroller');
@@ -76,6 +94,13 @@
       const sentinel = document.getElementById('sentinel');
       const stateEl = document.getElementById('state');
       const input = document.getElementById('input');
+      const sidebar = document.getElementById('sidebar');
+
+      for (let i = 1; i <= 60; i++) {
+        const item = document.createElement('div');
+        item.textContent = `${i}번째 대화 기록 항목`;
+        sidebar.appendChild(item);
+      }
 
       const LOREM = (
         '이 문단은 스트리밍을 흉내내기 위한 더미 텍스트입니다. 실제 제미나이처럼 토큰이 ' +
@@ -169,6 +194,7 @@
       // 자동화 테스트용 훅
       window.__mock = {
         scroller,
+        sidebar,
         stream,
         seed,
         stickToBottom,
