@@ -89,13 +89,25 @@ Gemini가 바닥으로 끌어내리는 데 쓸 수 있는 경로를 모두 덮�
 `infinite-scroller` 같은 Gemini 내부 태그명은 힌트로만 쓰고, 기본 판정은 형태 기반이다.
 
 ```
-스크롤 가능(overflow-y: auto|scroll|overlay)
-  AND scrollHeight > clientHeight + 64
-  AND clientHeight >= min(320px, 뷰포트 높이의 35%)
+scrollHeight > clientHeight + 64                     넘치는가
+  AND NOT closest(nav, aside, [role=navigation], …)  사이드바/메뉴가 아닌가
+  AND clientWidth  >= min(400px, 뷰포트 너비의 60%)   충분히 넓은가
+  AND clientHeight >= min(320px, 뷰포트 높이의 35%)   충분히 높은가
+  AND 스크롤 가능(overflow-y: auto|scroll|overlay)
 ```
 
-작은 드롭다운/셀렉트 목록은 높이 조건에서 걸러지므로 오작동하지 않는다.
-판정 결과는 2초 캐시해서 `getComputedStyle` 호출 비용을 줄인다.
+- **높이** 조건이 작은 드롭다운/자동완성 목록을 거른다.
+- **너비** 조건이 대화 목록 사이드바를 거른다. 사이드바는 보통 280~320px로
+  좁고 길다. 대화 로그는 화면에서 가장 넓은 스크롤 영역이다.
+- **역할** 조건은 `nav`/`aside`/`[role=navigation]` 등을 이름과 무관하게 거른다.
+  너비 조건이 통하지 않는 레이아웃(좁은 창의 오버레이 서랍)에 대한 보험이다.
+
+사이드바를 잠그면 인디케이터가 엉뚱하게 뜰 뿐 아니라, 현재 대화를
+`scrollIntoView`로 보여주는 동작까지 막게 된다.
+
+오탐(사이드바를 잠금)은 성가신 정도지만 **누락(대화 로그를 못 알아봄)은 확장이
+통째로 무용지물**이 된다. 그래서 제외 조건은 대화 로그가 걸릴 일이 없는 것들로만
+좁게 잡는다. 판정 결과는 2초 캐시해서 `getComputedStyle` 호출 비용을 줄인다.
 
 ## 4. UX 설계
 

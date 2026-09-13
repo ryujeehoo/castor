@@ -62,7 +62,8 @@ castor/
                   → 이후 내부에서 스크롤을 되돌릴 땐 반드시 네이티브를 쓴다
                     (패치된 함수를 다시 부르면 자기 자신에게 막힌다)
 
-② 스크롤러 판정   isGuardable(el)  형태 기반 + 힌트 셀렉터, 2초 캐시
+② 스크롤러 판정   isGuardable(el)  형태 기반(넘침/너비/높이) + 사이드바·메뉴
+                                   제외 + 힌트 셀렉터, 2초 캐시
 
 ③ 상태 저장       states: WeakMap<Element, State>
                   State = { locked, anchor, last, height, newContent, selfScroll }

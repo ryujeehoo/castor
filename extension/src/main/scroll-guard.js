@@ -62,7 +62,28 @@
     '[role="log"]',
     'main',
   ].join(',');
+  // 대화 로그가 아닌 스크롤 영역. 여기 걸리면 감시하지 않는다.
+  // 특히 대화 목록 사이드바 — 페이지가 사이드바를 아래로 밀어내는 일은 없으므로
+  // 잠가봐야 얻는 게 없고, 현재 대화를 scrollIntoView로 보여주는 동작만 막게 된다.
+  const NON_CONTENT_SCROLLERS = [
+    'nav',
+    'aside',
+    '[role="navigation"]',
+    '[role="complementary"]',
+    '[role="listbox"]',
+    '[role="menu"]',
+    '[role="menubar"]',
+    '[role="tree"]',
+    'mat-sidenav',
+    'bard-sidenav',
+    'side-navigation',
+  ].join(',');
+
   const MIN_OVERFLOW = 64; // 이만큼은 넘쳐야 "스크롤되는 영역"으로 본다
+  const MIN_WIDTH_PX = 400; // 사이드바(보통 280~320px)보다는 확실히 넓어야 한다
+  const MIN_WIDTH_RATIO = 0.6; // 창이 좁을 땐 절대값 대신 비율로 낮춰 잡는다
+  const MIN_HEIGHT_PX = 320; // 작은 드롭다운/자동완성 목록 제외
+  const MIN_HEIGHT_RATIO = 0.35;
   const GUARD_CACHE_MS = 2000;
   const guardCache = new WeakMap();
 
@@ -73,29 +94,48 @@
     const cached = guardCache.get(el);
     if (cached && now - cached.at < GUARD_CACHE_MS) return cached.value;
 
-    let value = false;
-    const clientHeight = el.clientHeight;
-    const overflow = el.scrollHeight - clientHeight;
-    if (overflow > MIN_OVERFLOW) {
-      // 작은 드롭다운/자동완성 목록을 걸러내기 위한 높이 하한
-      const tallEnough = clientHeight >= Math.min(320, window.innerHeight * 0.35);
-      if (tallEnough) {
-        const overflowY = getComputedStyle(el).overflowY;
-        value =
-          /auto|scroll|overlay/.test(overflowY) ||
-          el === document.scrollingElement ||
-          el === document.documentElement ||
-          el === document.body;
-      }
-      if (!value) {
-        try {
-          value = el.matches(SCROLLER_HINTS);
-        } catch { /* 셀렉터를 못 쓰는 요소는 그냥 통과 */ }
-      }
-    }
-
+    const value = evaluateGuardable(el);
     guardCache.set(el, { value, at: now });
     return value;
+  }
+
+  /**
+   * 감시할 가치가 있는 스크롤러인가.
+   *
+   * 오탐(사이드바를 잠금)은 성가신 정도지만, 누락(대화 로그를 못 알아봄)은 확장이
+   * 통째로 무용지물이 된다는 뜻이다. 그래서 제외 조건은 대화 로그가 걸릴 일이
+   * 없는 것들로만 좁게 잡는다.
+   */
+  function evaluateGuardable(el) {
+    if (el.scrollHeight - el.clientHeight <= MIN_OVERFLOW) return false;
+    if (isNavigationChrome(el)) return false;
+
+    // 대화 로그는 화면에서 가장 넓은 스크롤 영역이다. 좁고 긴 세로 목록은 사이드바다.
+    if (el.clientWidth < Math.min(MIN_WIDTH_PX, window.innerWidth * MIN_WIDTH_RATIO)) return false;
+    if (el.clientHeight < Math.min(MIN_HEIGHT_PX, window.innerHeight * MIN_HEIGHT_RATIO)) return false;
+
+    if (
+      el === document.scrollingElement ||
+      el === document.documentElement ||
+      el === document.body
+    ) {
+      return true;
+    }
+    if (/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) return true;
+
+    try {
+      return el.matches(SCROLLER_HINTS);
+    } catch {
+      return false; // 셀렉터를 못 쓰는 요소
+    }
+  }
+
+  function isNavigationChrome(el) {
+    try {
+      return Boolean(el.closest(NON_CONTENT_SCROLLERS));
+    } catch {
+      return false;
+    }
   }
 
   const distanceFromBottom = (el) => el.scrollHeight - el.clientHeight - getTop(el);

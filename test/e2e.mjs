@@ -141,6 +141,23 @@ async function scrollUpDuringStream(page) {
   return { afterWheel, afterStream };
 }
 
+/** 사이드바를 위로 스크롤한다. 대화 로그가 아니므로 잠기면 안 된다. */
+async function scrollSidebarDuringStream(page) {
+  await page.evaluate(() => window.__mock.stream({ words: 900, intervalMs: 15 }));
+  await sleep(400);
+
+  await page.mouse.move(140, 450); // 사이드바(0~280px) 위
+  await page.mouse.wheel(0, 600);  // 일단 내렸다가
+  await sleep(250);
+  await page.mouse.wheel(0, -400); // 다시 올린다 → 예전 코드라면 여기서 잠긴다
+  await sleep(500);
+
+  return page.evaluate(() => ({
+    sidebarTop: window.__mock.sidebar.scrollTop,
+    chatDistance: window.__mock.distanceFromBottom(),
+  }));
+}
+
 // -------------------------------------------------------------------- tests
 async function main() {
   if (!existsSync(CHROME)) {
@@ -231,7 +248,26 @@ async function main() {
       await page.close();
     }
 
-    // 5. 가로채기 경로별 확인 — 목업은 네 가지 방법을 전부 쓴다
+    // 5. 사이드바 오탐 — 좁고 긴 목록은 대화 로그가 아니다
+    {
+      const { page } = await openMock(browser.context, origin);
+      const { sidebarTop, chatDistance } = await scrollSidebarDuringStream(page);
+      const indicator = page.locator('#gemini-scroll-lock-indicator');
+
+      check(
+        '사이드바를 위로 올려도 고정되지 않는다 (인디케이터 안 뜸)',
+        !(await indicator.isVisible().catch(() => false)),
+        `sidebarTop=${Math.round(sidebarTop)}px`
+      );
+      check(
+        '사이드바를 만져도 대화 로그는 계속 따라간다',
+        chatDistance < AT_BOTTOM_PX,
+        `distance=${Math.round(chatDistance)}px`
+      );
+      await page.close();
+    }
+
+    // 6. 가로채기 경로별 확인 — 목업은 네 가지 방법을 전부 쓴다
     {
       await updateSettings(browser.context, browser.extensionId, { debug: true });
       const { page, logs } = await openMock(browser.context, origin);
@@ -251,7 +287,7 @@ async function main() {
       await updateSettings(browser.context, browser.extensionId, { debug: false });
     }
 
-    // 6. 확장을 끄면 원래 동작
+    // 7. 확장을 끄면 원래 동작
     {
       await updateSettings(browser.context, browser.extensionId, { enabled: false });
       const { page } = await openMock(browser.context, origin);
