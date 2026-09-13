@@ -128,7 +128,10 @@ onScroll(el):
 | --- | --- |
 | 사용자가 바닥 근처로 복귀 | `onScroll`에서 `dist <= threshold && userDriven()` |
 | 인디케이터 클릭 | overlay → bridge → MAIN `command: jumpToBottom` |
-| 새 질문 전송 | 전송 버튼 클릭(`composedPath` 순회) 또는 입력창 Enter(IME 제외) |
+| 새 질문 전송 | 아래 3경로 중 하나 (셀렉터 추측이 빗나가도 살아남게) |
+| &nbsp;&nbsp;① 셀렉터 | 클릭 경로(`composedPath`)에 전송 버튼처럼 생긴 것이 있음 |
+| &nbsp;&nbsp;② 입력창 Enter | 내용이 있는 입력창에서 Enter (IME 조합 제외) |
+| &nbsp;&nbsp;③ 입력창 비워짐 | 클릭 후 1초 안에 입력창이 비면 전송으로 본다 |
 | `Alt+L` | MAIN world keydown 캡처 |
 | 확장 off | `settings.enabled=false` 수신 시 `releaseAll()` |
 | 요소가 DOM에서 제거 | 워처의 `isConnected` 검사 |

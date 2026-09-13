@@ -184,6 +184,7 @@
       }
 
       document.getElementById('send').addEventListener('click', submit);
+      // (아래 opaque 모드에서 id를 지우므로 리스너는 여기서 미리 붙여 둔다)
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
           e.preventDefault();
@@ -201,6 +202,17 @@
         isStreaming: () => streaming,
         distanceFromBottom: () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop,
       };
+
+      // ?sendbutton=opaque — aria-label도 클래스도 없는 버튼.
+      // 셀렉터로는 절대 못 알아보는 상황을 만들어, "입력창이 비워지는지" 쪽
+      // 폴백만으로 전송을 감지하는지 검증한다.
+      if (new URLSearchParams(location.search).get('sendbutton') === 'opaque') {
+        const send = document.getElementById('send');
+        send.removeAttribute('aria-label');
+        send.removeAttribute('id');
+        send.className = 'x7f2';
+        send.textContent = '↑';
+      }
 
       seed(Number(new URLSearchParams(location.search).get('turns') || 4));
       if (new URLSearchParams(location.search).get('autostream') === '1') stream();

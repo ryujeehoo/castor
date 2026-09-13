@@ -518,27 +518,91 @@
   // -------------------------------------------------------- release triggers
   // 새 질문을 보내면 사용자는 보통 맨 아래를 보고 싶어 한다.
   const SEND_SELECTORS = [
-    'button[aria-label*="Send" i]',
-    'button[aria-label*="보내기"]',
-    'button[aria-label*="전송"]',
+    '[aria-label*="send" i]',
+    '[aria-label*="보내기"]',
+    '[aria-label*="전송"]',
+    '[data-test-id*="send" i]',
+    '[data-testid*="send" i]',
+    '[fonticon="send"]',
+    '[data-mat-icon-name="send"]',
+    'button[type="submit"]',
     'button.send-button',
-    '[data-test-id="send-button"]',
-    '[data-testid="send-button"]',
-    'mat-icon[fonticon="send"]',
   ].join(',');
+
+  const COMPOSER_SELECTOR = 'textarea, input[type="text"], [contenteditable="true"], [contenteditable=""]';
+  const SUBMIT_WINDOW_MS = 1000; // 클릭 후 입력창이 비워지기를 기다리는 시간
+  const SUBMIT_POLL_MS = 50;
+
+  /** 사용자가 마지막으로 글자를 입력한 입력창. 전송 감지의 기준점이 된다. */
+  let composer = null;
+
+  function isComposer(el) {
+    if (!(el instanceof Element)) return false;
+    return el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
+  }
+
+  function composerLength(el) {
+    const raw = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' ? el.value : el.textContent;
+    return (raw || '').trim().length;
+  }
+
+  listen('input', (e) => {
+    if (isComposer(e.target)) composer = e.target;
+  });
+
+  /**
+   * 전송 버튼의 aria-label은 UI 언어와 DOM 변경에 따라 얼마든지 달라진다.
+   * 반면 "보냈으면 입력창이 비워진다"는 건 어떤 챗 UI에서도 변하지 않는다.
+   * 그래서 셀렉터가 빗나가도 이쪽이 잡아준다.
+   *
+   * 입력창은 보통 페이지 스크립트가 비우므로 input 이벤트가 오지 않는다. 짧게 폴링한다.
+   */
+  function releaseWhenComposerClears() {
+    const el = composer;
+    if (!el || !el.isConnected || composerLength(el) === 0) return;
+
+    const deadline = performance.now() + SUBMIT_WINDOW_MS;
+    const tick = () => {
+      if (!settings.enabled || !settings.releaseOnSubmit || !lockedEls.size) return;
+      // 전송하면서 입력창 자체가 새로 그려지는 UI도 있다 → 그것도 비워진 것으로 본다
+      if (!el.isConnected || composerLength(el) === 0) {
+        log('composer cleared → release');
+        releaseAll({ toBottom: true });
+        return;
+      }
+      if (performance.now() < deadline) setTimeout(tick, SUBMIT_POLL_MS);
+    };
+    setTimeout(tick, SUBMIT_POLL_MS);
+  }
+
+  function looksLikeSendTarget(node) {
+    if (!(node instanceof Element)) return false;
+    try {
+      if (node.matches(SEND_SELECTORS)) return true;
+    } catch { /* 셀렉터를 못 쓰는 요소 */ }
+    // Material 아이콘 폰트는 글자 그대로 <mat-icon>send</mat-icon> 로 쓴다
+    return node.tagName === 'MAT-ICON' && node.textContent.trim() === 'send';
+  }
 
   window.addEventListener(
     'click',
     (e) => {
       if (!settings.enabled || !settings.releaseOnSubmit || !lockedEls.size) return;
+
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
       for (const node of path) {
-        if (node instanceof Element && node.matches && node.matches(SEND_SELECTORS)) {
+        if (looksLikeSendTarget(node)) {
           log('send button → release');
           releaseAll({ toBottom: true });
           return;
         }
       }
+
+      // 셀렉터가 못 알아본 버튼일 수 있다. 입력창이 비워지는지 지켜본다.
+      // 입력창 안을 클릭한 것은 전송이 아니다.
+      const target = e.target;
+      if (target instanceof Element && target.closest(COMPOSER_SELECTOR)) return;
+      releaseWhenComposerClears();
     },
     true
   );
@@ -558,12 +622,16 @@
       if (e.key !== 'Enter' || e.shiftKey) return;
       // 한글 IME 조합 확정용 Enter는 전송이 아니다
       if (e.isComposing || e.keyCode === 229) return;
+
       const target = e.target;
       if (!(target instanceof Element)) return;
-      if (target.isContentEditable || target.closest('textarea, rich-textarea, [contenteditable="true"]')) {
-        log('submit → release');
-        releaseAll({ toBottom: true });
-      }
+      const field = target.closest(COMPOSER_SELECTOR) || (target.isContentEditable ? target : null);
+      if (!field) return;
+
+      // 빈 입력창에서의 Enter는 전송이 아니다
+      if (composerLength(field) === 0) return;
+      log('submit → release');
+      releaseAll({ toBottom: true });
     },
     true
   );

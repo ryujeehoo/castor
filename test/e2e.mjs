@@ -99,7 +99,7 @@ const metrics = (page) =>
     height: window.__mock.scroller.scrollHeight,
   }));
 
-async function openMock(context, origin) {
+async function openMock(context, origin, extraQuery = '') {
   const page = await context.newPage();
   const errors = [];
   const logs = [];
@@ -110,7 +110,7 @@ async function openMock(context, origin) {
   });
   // turns=8: 스크롤백을 충분히 길게 만들어, 고정 지점이 최상단(0)이 아닌
   // 문서 중간이 되도록 한다 — "0에 머무는 것"과 "실제로 버티는 것"을 구분하기 위함.
-  await page.goto(`${origin}/test/mock-gemini.html?turns=8`);
+  await page.goto(`${origin}/test/mock-gemini.html?turns=8${extraQuery}`);
   await page.waitForFunction(() => Boolean(window.__mock));
   // content script(document_start)가 자리를 잡을 시간
   await sleep(300);
@@ -156,6 +156,22 @@ async function scrollSidebarDuringStream(page) {
     sidebarTop: window.__mock.sidebar.scrollTop,
     chatDistance: window.__mock.distanceFromBottom(),
   }));
+}
+
+/** 고정된 상태에서 새 질문을 전송한다. 고정이 풀리고 바닥으로 가야 한다. */
+async function submitWhileLocked(page) {
+  await scrollUpDuringStream(page);
+  const locked = await page
+    .locator('#gemini-scroll-lock-indicator')
+    .isVisible()
+    .catch(() => false);
+
+  // 실제 타이핑이어야 확장이 "이게 입력창이다"를 알 수 있다
+  await page.locator('textarea').fill('고정된 상태에서 보내는 새 질문');
+  await page.locator('footer button').click();
+  await sleep(1200);
+
+  return { locked, distance: (await metrics(page)).distance };
 }
 
 // -------------------------------------------------------------------- tests
@@ -267,7 +283,33 @@ async function main() {
       await page.close();
     }
 
-    // 6. 가로채기 경로별 확인 — 목업은 네 가지 방법을 전부 쓴다
+    // 6. 새 질문 전송 → 고정 해제
+    {
+      // (a) 전송 버튼을 셀렉터로 알아보는 경우
+      const { page } = await openMock(browser.context, origin);
+      const { locked, distance } = await submitWhileLocked(page);
+      check('전송 전에 고정되어 있었다 (전제 확인)', locked);
+      check(
+        '새 질문을 보내면 고정이 풀리고 바닥으로 간다',
+        distance < AT_BOTTOM_PX,
+        `distance=${Math.round(distance)}px`
+      );
+      await page.close();
+
+      // (b) aria-label도 클래스도 없어 셀렉터로는 못 알아보는 버튼
+      //     → "입력창이 비워졌는가" 폴백만으로 잡아내야 한다
+      const opaque = await openMock(browser.context, origin, '&sendbutton=opaque');
+      const result = await submitWhileLocked(opaque.page);
+      check('전송 전에 고정되어 있었다 (전제 확인, 익명 버튼)', result.locked);
+      check(
+        '셀렉터로 못 알아보는 전송 버튼도 입력창이 비워지는 것으로 잡아낸다',
+        result.distance < AT_BOTTOM_PX,
+        `distance=${Math.round(result.distance)}px`
+      );
+      await opaque.page.close();
+    }
+
+    // 7. 가로채기 경로별 확인 — 목업은 네 가지 방법을 전부 쓴다
     {
       await updateSettings(browser.context, browser.extensionId, { debug: true });
       const { page, logs } = await openMock(browser.context, origin);
@@ -287,7 +329,7 @@ async function main() {
       await updateSettings(browser.context, browser.extensionId, { debug: false });
     }
 
-    // 7. 확장을 끄면 원래 동작
+    // 8. 확장을 끄면 원래 동작
     {
       await updateSettings(browser.context, browser.extensionId, { enabled: false });
       const { page } = await openMock(browser.context, origin);
